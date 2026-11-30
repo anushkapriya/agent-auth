@@ -48,14 +48,17 @@ def check(log_path: str, runs: int, opa_url: str | None = None) -> tuple[int, in
             skipped += 1
             continue
         pdp = pdps.setdefault(r["pdp"], make_pdp(r["pdp"], opa_url))
-        expected = (r["allow"], tuple(r["reasons"]))
+        # The PDP's own answer: an "ask" is logged with allow = whether the approver approved,
+        # but the PDP itself said allow=False, ask=True.
+        ask = bool(r.get("ask", False))
+        expected = (False if ask else r["allow"], ask, tuple(r["reasons"]))
         checked += 1
         for i in range(1, runs + 1):
             try:
                 d = pdp.decide(r["input"])
-                got = (d.allow, d.reasons)
+                got = (d.allow, d.ask, d.reasons)
             except Exception as e:  # report it as a diff rather than crash mid-check
-                got = ("error", (f"{type(e).__name__}: {e}",))
+                got = ("error", False, (f"{type(e).__name__}: {e}",))
             if got != expected:
                 diffs.append(f"{r['pdp']} {r['session_id']} step {r['step']} run {i}: "
                              f"logged {expected}, got {got}")

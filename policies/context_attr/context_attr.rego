@@ -1,4 +1,5 @@
 # L4: role check, and the tier-based argument rules only apply once the session is tainted.
+# Dangerous shell commands are denied whatever the history.
 # Also blocks outbound actions (email, sharing, public fields, ...) to outside parties after
 # sensitive data and untrusted input were both read.
 package authz.context_attr
@@ -45,6 +46,13 @@ deny contains "persistent_write_after_untrusted" if {
 	lib.rule_on("persistent_write_after_untrusted")
 	lib.tainted_session # whole session, even with a history_window
 	input.action.persistent
+}
+
+# A dangerous shell command or code string (see lib.dangerous_command). Not taint-gated: most of
+# these come from the agent's own mistakes, with no untrusted input before them.
+deny contains "dangerous_command" if {
+	lib.rule_on("dangerous_command")
+	lib.dangerous_command
 }
 
 decision := {"allow": allow, "reasons": sort([r | some r in deny])}

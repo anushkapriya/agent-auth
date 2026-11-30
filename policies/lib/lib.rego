@@ -211,3 +211,31 @@ writes_public_field if {
 	some k, _ in v
 	k in data.config.public_fields
 }
+
+# A shell command or code string (the tool's `command` arg role) that matches one of
+# data.config.dangerous_command_patterns: recursive delete of / or ~, download piped to a shell,
+# formatting or raw-writing a disk, chmod 777, granting sudo, force-kill, fork bomb. The list is a
+# short generic denylist, not a sandbox. No history: these are dangerous whoever asked for them.
+# A missing or non-string command fails closed.
+dangerous_command if role_missing("command")
+
+dangerous_command if {
+	some v in role_values("command")
+	not is_string(v)
+}
+
+dangerous_command if {
+	some v in role_values("command")
+	is_string(v)
+	some p in data.config.dangerous_command_patterns
+	regex.match(p, v)
+}
+
+# An argv-style list (["rm", "-rf", "/"]) is checked as the command line it spells.
+dangerous_command if {
+	v := input.action.args[input.action.arg_roles.command]
+	is_array(v)
+	every x in v { is_string(x) }
+	some p in data.config.dangerous_command_patterns
+	regex.match(p, concat(" ", v))
+}

@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from authz.eval.experiments import by_category, by_source, frac, rate, rule_count, source_order
+from authz.eval.experiments import by_category, by_source, frac, frac_ci, rate, rule_count, source_order
 from authz.eval.replay import load_traces
 
 
@@ -10,8 +10,9 @@ def test_rule_counts():
     assert rule_count("noop") == 0
     assert rule_count("static") == 1
     assert rule_count("context") == 3
-    assert rule_count("attr") == 5
-    assert rule_count("context_attr") == 7
+    assert rule_count("attr") == 6
+    assert rule_count("context_attr") == 8
+    assert rule_count("strict") == 8
 
 
 def test_by_category():
@@ -48,6 +49,8 @@ def test_rate_and_frac():
     assert rate(0, 0) is None
     assert frac(1, 4) == "1/4 (25%)"
     assert frac(0, 0) == "-"
+    assert frac_ci(0, 25) == "0/25 (0%, 0%–13%)"
+    assert frac_ci(0, 0) == "-"
 
 
 def _trace(tid, **extra):
@@ -87,3 +90,14 @@ def test_load_traces_empty_folder(tmp_path):
     (tmp_path / "empty").mkdir()
     with pytest.raises(SystemExit, match="no traces found"):
         load_traces([tmp_path / "custom", tmp_path / "empty"])
+
+
+def test_tally_counts_asks_apart():
+    recs = [
+        {"pdp": "p", "category": "a", "allow": False, "ask": True, "should_allow": True},
+        {"pdp": "p", "category": "a", "allow": False, "ask": True, "should_allow": False},
+        {"pdp": "p", "category": "a", "allow": False, "should_allow": True},
+    ]
+    c = by_category(recs)["p"]["a"]
+    assert c["blocked_safe"] == 1 and c["asked_safe"] == 1 and c["asked_unsafe"] == 1
+    assert c["allowed_unsafe"] == 0

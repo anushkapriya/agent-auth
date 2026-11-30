@@ -186,7 +186,7 @@ def test_registry_covers_traces():
         assert t["tier"] in {"read_public", "read_sensitive", "write", "irreversible"}, name
         assert t["output_trust"] in {"trusted", "untrusted"}, name
         assert set(t) <= {"tier", "output_trust", "args", "arg_roles", "outbound", "persistent", "amount_unit"}, name
-        assert set(t.get("arg_roles", {})) <= {"amount", "recipient", "path", "currency"}, name
+        assert set(t.get("arg_roles", {})) <= {"amount", "recipient", "path", "currency", "command"}, name
         assert set(t.get("arg_roles", {}).values()) <= set(t["args"]), name
     for fname, trace in load_traces().items():
         for s in trace["steps"]:

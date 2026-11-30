@@ -10,13 +10,14 @@ from authz.pdp.opa import OpaPDP
 
 DEFAULT_OPA_URL = "http://localhost:8181"
 
-# Policy levels, from no checks (L0) to role + taint + argument rules (L4).
+# Policy levels, from no checks (L0) to role + taint + argument rules (L4) and the L5 draft.
 LEVELS = {
     "L0": "noop",          # allow everything
     "L1": "static",        # role allowlist
     "L2": "attr",          # role + argument rules, no history
     "L3": "context",       # role + session taint
     "L4": "context_attr",  # role + argument rules once tainted + exfiltration rule
+    "L5": "strict",        # DRAFT: L2 argument rules always on + L4 history rules
 }
 BACKENDS = tuple(LEVELS.values())
 

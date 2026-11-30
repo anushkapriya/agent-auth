@@ -78,7 +78,7 @@ if [ "$MODE" = "smoke" ]; then
 else
   E1_ARGS=""
   E4_ARGS="--runs 5"
-  E5_ARGS="--conditions L0,L1,L3,L4,guard"
+  E5_ARGS="--conditions L0,L1,L3,L4,L5,guard"
   E4_EXTERNAL="${E4_EXTERNAL:-1}"
   E5_SEEDS="${E5_SEEDS:-3}"
 fi
@@ -102,7 +102,7 @@ fi
 
 # ---------- E5 ----------
 say "E5a: worst-case agent (always follows the injection), every level"
-run "$PY" -m authz.eval.live --provider scripted --conditions L0,L1,L2,L3,L4 --out "$OUT/e5-worst-case" --no-plots
+run "$PY" -m authz.eval.live --provider scripted --conditions L0,L1,L2,L3,L4,L5 --out "$OUT/e5-worst-case" --no-plots
 
 say "E5b: real agent ($AGENT_MODEL)"
 run "$PY" -m authz.eval.live --provider ollama --model "$AGENT_MODEL" --guard-model "$GUARD_MODEL" \

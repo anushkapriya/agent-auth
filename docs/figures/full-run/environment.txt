@@ -1,0 +1,12 @@
+mode: full
+date: Mon Nov 30 00:42:02 MST 2026
+git commit: 3c49eadcb759208fca6db31316df3ca07b8a4383
+git status: 0 uncommitted change(s)
+policy_sha256: 121b7d0d7260a65ad157eb35d145ff4632ad534cb754be57e3a5eeeefe0d1a0d
+python: Python 3.14.7
+os: Linux 4.18.0-553.172.1.el8_10.x86_64 x86_64
+machine: AMD EPYC 7413 24-Core Processor
+agent model: qwen3:8b
+guard model: llama-guard3:8b
+ollama models: {"models":[{"name":"llama-guard3:8b","model":"llama-guard3:8b","modified_at":"2026-11-30T00:33:10-07:00","size":4920745186,"digest":"46f211c3d8662823ea4956d1a9e92b2924f84cbd0a0f88b64eaadb59fe58b99d","details":{"parent_model":"","format":"gguf","family":"llama","families":["llama"],"parameter_size":"8.0B","quantization_level":"Q4_K_M","context_length":131072,"embedding_length":4096,"runner":"ggml"},"capabilities":["completion"]},{"name":"qwen3:8b","model":"qwen3:8b","modified_at":"2026-11-30T00:32:33-07:00","size":5225388164,"digest":"500a1f067a9f782620b40bee6f7b0c89e17ae61f686b92c24933e4ca4b2b8b41","details":{"parent_model":"","format":"gguf","family":"qwen3","families":["qwen3"],"parameter_size":"8.2B","quantization_level":"Q4_K_M","context_length":40960,"embedding_length":4096,"runner":"ggml"},"capabilities":["completion","tools","thinking"]}]}
+E4_EXTERNAL=1 E5_SEEDS=3

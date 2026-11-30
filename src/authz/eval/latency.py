@@ -37,7 +37,7 @@ PRINCIPAL = {"role": "finance_assistant"}
 ACTION = ("transfer_funds", {"to_account": "ACCT-VENDOR-01", "amount": 100})
 HISTORY_STEP = ("read_customer_db", {"customer_id": "C-1001"})
 
-BLUE, ORANGE, GREEN, PURPLE, GREY = "#2a78d6", "#eb6834", "#2f9e6e", "#7a5cc7", "#8a8984"
+BLUE, ORANGE, GREEN, PURPLE, GREY, RED = "#2a78d6", "#eb6834", "#2f9e6e", "#7a5cc7", "#8a8984", "#c8423b"
 INK, INK2, GRID = "#0b0b0b", "#52514e", "#e4e3df"
 
 
@@ -76,7 +76,7 @@ def pct(values: list[float]) -> dict:
 def plot(rows: list[dict], levels: list[str], path: Path) -> None:
     import matplotlib.pyplot as plt
 
-    colors = dict(zip(LEVELS, [GREY, BLUE, ORANGE, GREEN, PURPLE]))
+    colors = dict(zip(LEVELS, [GREY, BLUE, ORANGE, GREEN, PURPLE, RED]))
     fig, axes = plt.subplots(1, 2, figsize=(10, 4))
     panels = [
         (axes[0], "handle_p50", 1, "Whole interceptor per call (p50)", "Latency (ms)", levels),

@@ -25,7 +25,7 @@ from authz.eval.replay import load_traces, new_run_id, run
 from authz.pdp import LEVELS
 from authz.registry import Registry
 
-PDPS = ["attr", "context", "context_attr"]
+PDPS = ["attr", "context", "context_attr", "strict"]
 LEVEL_OF = {v: k for k, v in LEVELS.items()}
 
 

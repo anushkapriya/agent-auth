@@ -31,6 +31,8 @@ class OpaPDP:
             return Decision(False, ("policy_undefined",), eval_ns)
         allow = result.get("allow")
         reasons = result.get("reasons", [])
-        if not isinstance(allow, bool) or not isinstance(reasons, list):
+        ask = result.get("ask", False)
+        if not isinstance(allow, bool) or not isinstance(reasons, list) or not isinstance(ask, bool) \
+                or (allow and ask):
             raise ValueError(f"malformed decision from {self.url}: {result!r}")
-        return Decision(allow, tuple(reasons), eval_ns)
+        return Decision(allow, tuple(reasons), eval_ns, ask=ask)

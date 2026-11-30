@@ -152,3 +152,10 @@ def test_unit_for_a_call_mirrors_lib_rego(registry):
     assert w.unit_label() == "given by the currency argument"
     assert registry.get("EthereumManagerTransferEther").unit_for({"amount_ether": 1}) == "ETH"
     assert registry.get("transfer_funds").unit_for({}) == "USD" == registry.get("transfer_funds").unit_label()
+
+
+def test_command_role_on_shell_and_code_tools():
+    from authz.registry import Registry
+    reg = Registry.load()
+    assert reg.get("TerminalExecute").arg_roles == {"command": "command"}
+    assert reg.get("ExecutePythonCode").arg_roles == {"command": "code"}

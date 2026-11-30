@@ -3,7 +3,8 @@ from authz.eval.rule_ablation import ALWAYS_ON, configurations, optional_rules
 
 def test_optional_rules_read_from_policy_in_file_order():
     assert optional_rules() == ["payee_not_approved", "amount_over_limit", "delete_path_not_allowed",
-                                "outbound_after_untrusted", "persistent_write_after_untrusted"]
+                                "outbound_after_untrusted", "persistent_write_after_untrusted",
+                                "dangerous_command"]
     assert not set(ALWAYS_ON) & set(optional_rules())
 
 
