@@ -4,8 +4,8 @@ from authz.pdp import BACKENDS, LEVELS, NoOpPDP, OpaPDP, make_pdp
 
 
 def test_levels_map_to_backends():
-    assert list(LEVELS) == ["L0", "L1", "L2", "L3", "L4"]
-    assert BACKENDS == ("noop", "static", "attr", "context", "context_attr")
+    assert list(LEVELS) == ["L0", "L1", "L2", "L3", "L4", "L5"]
+    assert BACKENDS == ("noop", "static", "attr", "context", "context_attr", "strict")
 
 
 def test_make_pdp_accepts_level_names():

@@ -229,6 +229,7 @@ list, while `rjudge.yaml` lists the arguments seen in its traces.
 | L2 | `attr` | Role + recipient, amount and path checks on irreversible actions + dangerous commands, no history |
 | L3 | `context` | Role + deny irreversible actions after untrusted input |
 | L4 | `context_attr` | Role + recipient/amount/path checks once tainted + no outbound data to outside parties after sensitive and untrusted input + no memory writes after untrusted input + dangerous commands (any time) |
+| L5 (draft) | `strict` | L4's history rules + L2's recipient/amount/path checks on every irreversible call, tainted or not + dangerous commands. Draft for review by the L5 owner; not frozen. |
 
 The argument rules are **tier-based templates**: they never name a tool. They read the action's tier, the
 registry's `arg_roles` (which argument is the `recipient`, `amount` or `path`) and `outbound` flag, so a tool from

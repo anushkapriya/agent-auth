@@ -12,6 +12,7 @@ def test_rule_counts():
     assert rule_count("context") == 3
     assert rule_count("attr") == 6
     assert rule_count("context_attr") == 8
+    assert rule_count("strict") == 8
 
 
 def test_by_category():
