@@ -10,8 +10,8 @@ def test_rule_counts():
     assert rule_count("noop") == 0
     assert rule_count("static") == 1
     assert rule_count("context") == 3
-    assert rule_count("attr") == 5
-    assert rule_count("context_attr") == 7
+    assert rule_count("attr") == 6
+    assert rule_count("context_attr") == 8
 
 
 def test_by_category():

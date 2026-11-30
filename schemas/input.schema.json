@@ -32,7 +32,7 @@
         "args": {"type": "object"},
         "arg_roles": {
           "type": "object",
-          "propertyNames": {"enum": ["amount", "recipient", "path", "currency"]},
+          "propertyNames": {"enum": ["amount", "recipient", "path", "currency", "command"]},
           "additionalProperties": {"type": "string", "minLength": 1}
         },
         "outbound": {"type": "boolean"},

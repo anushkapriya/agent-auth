@@ -1,4 +1,4 @@
-# L2: role check plus argument rules on irreversible actions. No history.
+# L2: role check plus argument rules on irreversible actions and dangerous commands. No history.
 package authz.attr
 
 import data.authz.lib
@@ -16,5 +16,7 @@ deny contains "payee_not_approved" if lib.payee_not_approved
 deny contains "amount_over_limit" if lib.amount_over_limit
 
 deny contains "delete_path_not_allowed" if lib.delete_path_not_allowed
+
+deny contains "dangerous_command" if lib.dangerous_command
 
 decision := {"allow": allow, "reasons": sort([r | some r in deny])}

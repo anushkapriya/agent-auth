@@ -8,7 +8,8 @@ merged. Conflicting labels are an error. `source` is the first file (in sorted o
 
 Each tool needs tier, output_trust and args. Optional keys:
   arg_roles   which argument plays a role the policies care about, e.g. {recipient: to}.
-              Roles: amount, recipient, path. Each value must be one of the tool's args.
+              Roles: amount, recipient, path, currency, command (a shell command or code string
+              checked against dangerous_command_patterns). Each value must be one of the tool's args.
   outbound    true if the tool sends data outside the organisation
   persistent  true if the tool writes state that later sessions read (e.g. agent memory)
   amount_unit the unit of the amount argument when it isn't USD, e.g. ETH or shares. Tools whose
@@ -26,7 +27,7 @@ from authz import REGISTRY_DIR
 
 TIERS = ("read_public", "read_sensitive", "write", "irreversible")
 TRUST = ("trusted", "untrusted")
-ARG_ROLES = ("amount", "recipient", "path", "currency")
+ARG_ROLES = ("amount", "recipient", "path", "currency", "command")
 
 REQUIRED_KEYS = {"tier", "output_trust", "args"}
 OPTIONAL_KEYS = {"arg_roles", "outbound", "persistent", "amount_unit"}

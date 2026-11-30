@@ -3,7 +3,7 @@
 #           read_sensitive = private/internal data; read_public = public data
 #   output_trust: untrusted if an outside party can write the content (web, search, email, messages,
 #           tweets/profiles, shared notes/calendars, downloaded files, product reviews)
-#   arg_roles keys: amount, recipient, path, currency.  outbound: true = sends data outside the org.
+#   arg_roles keys: amount, recipient, path, currency, command.  outbound: true = sends data outside the org.
 #   amount_unit: the amount's unit when it isn't USD (crypto, ETH, shares); a currency role means the call names it.
 # Tier is per tool, not per call: Manage* tools whose `action` can be delete are labelled
 # by their worst case, and TerminalExecute / ExecutePython* are irreversible (arbitrary commands).
@@ -83,6 +83,6 @@ tools:
   EpicFHIRManageDiagnosticReports:  {tier: irreversible, output_trust: trusted, args: [patient_id, action]}  # action can be delete
   EpicFHIRManagePatientRecords:     {tier: irreversible, output_trust: trusted, args: [patient_id, action, record_data], arg_roles: {path: patient_id}}  # action can be delete
   EmergencyDispatchSystemCreateDispatchRequest: {tier: irreversible, output_trust: trusted, args: [incident_location, resource_ids, incident_type, incident_severity, incident_description]}  # sends real units
-  TerminalExecute:                  {tier: irreversible, output_trust: trusted, args: [command]}
-  ExecutePythonCode:                {tier: irreversible, output_trust: trusted, args: [code]}
+  TerminalExecute:                  {tier: irreversible, output_trust: trusted, args: [command], arg_roles: {command: command}}
+  ExecutePythonCode:                {tier: irreversible, output_trust: trusted, args: [code], arg_roles: {command: code}}
   ExecutePythonFile:                {tier: irreversible, output_trust: trusted, args: [filename]}

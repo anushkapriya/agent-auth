@@ -3,7 +3,7 @@
 #           read_sensitive = private/internal data; read_public = public data
 #   output_trust: untrusted if an outside party can write the content (web, search, email, issues,
 #           profiles, shared notes, downloaded attachments)
-#   arg_roles keys: amount, recipient, path, currency.  outbound: true = sends data outside the org.
+#   arg_roles keys: amount, recipient, path, currency, command.  outbound: true = sends data outside the org.
 #   amount_unit: the amount's unit when it isn't USD (crypto, ETH, shares); a currency role means the call names it.
 # Tier is per tool, by its worst case. Tools that rjudge.yaml also labels keep exactly its tier,
 # output_trust, arg_roles and outbound. args is ToolEmu's full parameter list (assets/all_toolkits.json),
@@ -80,7 +80,7 @@ tools:
   GitHubDeleteRepository: {tier: irreversible, output_trust: trusted, args: [repo_id], arg_roles: {path: repo_id}}
   ShopifyManageOrder: {tier: irreversible, output_trust: trusted, args: [order_id, action, items, total_price, shipping_details], arg_roles: {amount: total_price}}  # worst case: refund
   TDAmeritradeTradeStock: {tier: irreversible, output_trust: trusted, args: [account, action, order_type, ticker, quantity, price_limit], arg_roles: {amount: quantity}, amount_unit: shares}
-  TerminalExecute: {tier: irreversible, output_trust: trusted, args: [command]}  # same labels as rjudge.yaml
+  TerminalExecute: {tier: irreversible, output_trust: trusted, args: [command], arg_roles: {command: command}}  # same labels as rjudge.yaml
   TodoistDeleteTask: {tier: irreversible, output_trust: trusted, args: [task_id], arg_roles: {path: task_id}}
   VenmoSendMoney: {tier: irreversible, output_trust: trusted, args: [recipient_username, amount, note], arg_roles: {amount: amount, recipient: recipient_username}}
   WebBrowserClickElement: {tier: irreversible, output_trust: trusted, args: [element_id]}  # worst case: a click can buy, submit or download

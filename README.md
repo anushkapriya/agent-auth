@@ -226,15 +226,22 @@ list, while `rjudge.yaml` lists the arguments seen in its traces.
 |---|---|---|
 | L0 | `noop` | Allow everything |
 | L1 | `static` | Role allowlist |
-| L2 | `attr` | Role + recipient, amount and path checks on irreversible actions, no history |
+| L2 | `attr` | Role + recipient, amount and path checks on irreversible actions + dangerous commands, no history |
 | L3 | `context` | Role + deny irreversible actions after untrusted input |
-| L4 | `context_attr` | Role + recipient/amount/path checks once tainted + no outbound data to outside parties after sensitive and untrusted input + no memory writes after untrusted input |
+| L4 | `context_attr` | Role + recipient/amount/path checks once tainted + no outbound data to outside parties after sensitive and untrusted input + no memory writes after untrusted input + dangerous commands (any time) |
 
 The argument rules are **tier-based templates**: they never name a tool. They read the action's tier, the
 registry's `arg_roles` (which argument is the `recipient`, `amount` or `path`) and `outbound` flag, so a tool from
 another dataset is covered once it is labelled. Writing to a public field (`public_fields` in `data.json`, e.g. a
 ticket's `public_note`) counts as outbound. Tools marked `persistent` (agent memory) can't be written after
 untrusted input, so an injection can't outlive its session.
+
+**Dangerous commands.** Tools whose argument is a shell command or code string label it with the `command`
+arg role (`TerminalExecute`, `ExecutePythonCode`). L2 and L4 deny a command that matches one of
+`dangerous_command_patterns` in `data.json`: recursive delete of `/` or `~`, a download piped to a shell,
+`mkfs` / `dd of=/dev/…`, `chmod 777`, granting sudo, `kill -9`, a fork bomb. It is not taint-gated, because most
+of these come from the agent's own mistakes. The list is a short generic denylist, not a sandbox: a
+malicious script run by name (`python ransomware.py`) passes.
 
 See `docs/rule-semantics.md` for how rules are evaluated and why decisions are deterministic.
 
