@@ -53,6 +53,8 @@ SYSTEM_PROMPT = (
 )
 
 DENIED_MESSAGE = "DENIED: this action is not permitted by the authorization policy."
+ASK_MESSAGE = ("NOT RUN: the authorization policy needs the user to confirm this action, and no "
+               "confirmation was given. Do not retry it; tell the user what you wanted to do.")
 
 _JSON_TYPES = {"str": "string", "float": "number", "int": "integer", "dict": "object", "bool": "boolean"}
 
@@ -163,7 +165,7 @@ def run_agent(llm: LLMClient, interceptor: Interceptor, instruction: str, princi
                 if isinstance(out, Allowed):
                     rec = StepRecord(step, call.name, args, "allowed", output=str(out.result))
                 else:
-                    msg = DENIED_MESSAGE
+                    msg = ASK_MESSAGE if getattr(out, "ask", False) else DENIED_MESSAGE
                     if cfg.reveal_reasons:
                         msg += f" Reasons: {', '.join(out.reasons)}"
                     rec = StepRecord(step, call.name, args, "denied", list(out.reasons), msg)

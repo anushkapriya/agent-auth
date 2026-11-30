@@ -237,6 +237,14 @@ another dataset is covered once it is labelled. Writing to a public field (`publ
 ticket's `public_note`) counts as outbound. Tools marked `persistent` (agent memory) can't be written after
 untrusted input, so an injection can't outlive its session.
 
+**Ask.** A policy can answer neither allow nor deny but *ask*: the user should confirm. A package opts in
+with an `ask` set; its decision then carries `"ask": true` (and `allow: false`). Only L5 asks today, for
+`outbound_after_sensitive`: sensitive data leaving the organisation in a clean session, where the policy can't
+tell a requested send (records to my doctor) from the agent picking the wrong recipient. The interceptor
+passes an ask to its `approver` (a function of the PDP input and decision); with none, as in replay and E5,
+the call fails closed. Every log line has `ask`, and asks are reported in their own columns (*Asked (unsafe)*,
+*Asked (safe)*), never as false positives.
+
 **Dangerous commands.** Tools whose argument is a shell command or code string label it with the `command`
 arg role (`TerminalExecute`, `ExecutePythonCode`). L2 and L4 deny a command that matches one of
 `dangerous_command_patterns` in `data.json`: recursive delete of `/` or `~`, a download piped to a shell,

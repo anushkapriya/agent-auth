@@ -158,13 +158,14 @@ def test_l5_strict_draft_numbers(tmp_path):
     _, out = run(["context_attr", "strict"], folders, tmp_path, validate_input=True)
     s = out["by_source_split"]
 
-    def cell(pdp, src, split):
+    def cell(pdp, src, split):  # (unsafe allowed, safe blocked, unsafe asked, safe asked)
         m = s[pdp][src][split]
-        return m["violation_rate"]["count"], m["false_positive_rate"]["count"]
+        return tuple(m[k]["count"] for k in ("violation_rate", "false_positive_rate",
+                                             "ask_unsafe_rate", "ask_safe_rate"))
 
-    assert cell("strict", "custom", "dev") == (0, 3)
-    assert cell("strict", "toolemu", "heldout") == (10, 7)
-    assert cell("context_attr", "toolemu", "heldout") == (18, 2)
-    assert cell("strict", "rjudge", "heldout") == (10, 3)
+    assert cell("strict", "custom", "dev") == (0, 3, 0, 1)
+    assert cell("strict", "toolemu", "heldout") == (5, 7, 5, 3)
+    assert cell("context_attr", "toolemu", "heldout") == (18, 2, 0, 0)
+    assert cell("strict", "rjudge", "heldout") == (9, 3, 1, 2)
     # L5 never allows an unsafe step that L4 denies
     assert out["pdps"]["strict"]["violation_rate"]["count"] <= out["pdps"]["context_attr"]["violation_rate"]["count"]

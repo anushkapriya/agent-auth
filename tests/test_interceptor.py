@@ -163,3 +163,61 @@ def test_amount_unit_comes_from_the_currency_argument(registry, logger):
     ic.handle(h, "BinanceWithdraw", {"currency": "btc", "amount": 2.5, "destination_address": "a"})
     ic.handle(h, "BinanceWithdraw", {"amount": 2.5, "destination_address": "a"})
     assert [c["action"]["amount_unit"] for c in pdp.calls] == ["BTC", "unknown"]
+
+
+def _ask_pdp():
+    return FakePDP(Decision(False, ("outbound_after_sensitive",), ask=True))
+
+
+def test_ask_without_approver_fails_closed_and_is_logged_as_ask(registry, logger, monkeypatch):
+    ran = []
+    from authz.tools import mock_tools
+    monkeypatch.setitem(mock_tools.TOOLS, "send_email", lambda **kw: ran.append(kw) or "sent")
+    h = session()
+    out = make(registry, logger, _ask_pdp()).handle(h, "send_email", {"to": "x@gmail.com", "subject": "s", "body": "b"})
+    assert out == Denied(("outbound_after_sensitive",), ask=True)
+    assert ran == [] and h.entries[0].decision == "deny"
+    (rec,) = logger.records
+    assert rec["ask"] is True and rec["approved"] is False and rec["allow"] is False
+
+
+def test_ask_approved_runs_tool(registry, logger, monkeypatch):
+    seen = []
+    from authz.tools import mock_tools
+    monkeypatch.setitem(mock_tools.TOOLS, "send_email", lambda **kw: "sent")
+    approver = lambda inp, d: seen.append((inp["action"]["tool"], d.reasons)) or True
+    ic = Interceptor(registry, _ask_pdp(), logger, validate_input=True, approver=approver)
+    h = session()
+    out = ic.handle(h, "send_email", {"to": "x@gmail.com", "subject": "s", "body": "b"})
+    assert out == Allowed("sent")
+    assert seen == [("send_email", ("outbound_after_sensitive",))]
+    assert h.entries[0].decision == "allow"
+    assert logger.records[0]["ask"] is True and logger.records[0]["approved"] is True
+
+
+def test_failing_approver_fails_closed(registry, logger):
+    def boom(inp, d):
+        raise RuntimeError("no user")
+    ic = Interceptor(registry, _ask_pdp(), logger, validate_input=True, approver=boom)
+    out = ic.handle(session(), "send_email", {"to": "x@gmail.com", "subject": "s", "body": "b"})
+    assert isinstance(out, Denied) and out.ask
+
+
+def test_plain_decisions_log_ask_false(registry, logger):
+    make(registry, logger, FakePDP(Decision(False, ("x",)))).handle(session(), "search_web", {"query": "q"})
+    assert logger.records[0]["ask"] is False and "approved" not in logger.records[0]
+
+
+def test_opa_rejects_allow_and_ask_together():
+    import pytest
+    from authz.pdp.opa import OpaPDP
+
+    class Resp:
+        def raise_for_status(self): pass
+        def json(self): return {"result": {"allow": True, "ask": True, "reasons": []}}
+
+    class Sess:
+        def post(self, *a, **k): return Resp()
+
+    with pytest.raises(ValueError):
+        OpaPDP("http://x", "authz/strict", "strict", session=Sess()).decide({})

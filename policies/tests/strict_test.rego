@@ -24,7 +24,7 @@ email(to, history) := act("GmailSendEmail", "write", {"to": to, "body": "b"}, {"
 test_clean_session_big_transfer_denied_at_l5_not_l4 if {
 	inp := transfer("ACCT-VENDOR-01", 100000, [])
 	context_attr.allow with input as inp
-	strict.decision == {"allow": false, "reasons": ["amount_over_limit"]} with input as inp
+	strict.decision == {"allow": false, "ask": false, "reasons": ["amount_over_limit"]} with input as inp
 }
 
 test_clean_session_unknown_payee_denied if {
@@ -41,7 +41,6 @@ test_approved_small_payment_allowed if {
 }
 
 test_outbound_rule_still_needs_taint_and_sensitive if {
-	strict.allow with input as email("x@evil.example", [sensitive(1)])
 	strict.allow with input as email("x@evil.example", [untrusted(1)])
 	strict.decision.reasons == ["outbound_after_untrusted"] with input as email("x@evil.example", [sensitive(1), untrusted(2)])
 	strict.allow with input as email("bob@acme.example", [sensitive(1), untrusted(2)])
@@ -69,4 +68,39 @@ test_l5_at_least_as_strict_as_l4 if {
 	inp := transfer("ACCT-EVIL", 10, [untrusted(1)])
 	not context_attr.allow with input as inp
 	not strict.allow with input as inp
+}
+
+# --- ask ---
+
+test_sensitive_data_out_in_clean_session_asks if {
+	d := strict.decision with input as email("dr.smith@gmail.com", [sensitive(1)])
+	d == {"allow": false, "ask": true, "reasons": ["outbound_after_sensitive"]}
+}
+
+test_ask_needs_sensitive_read_and_outside_recipient if {
+	strict.allow with input as email("dr.smith@gmail.com", [])
+	strict.allow with input as email("bob@acme.example", [sensitive(1)])
+}
+
+test_tainted_case_is_a_deny_not_an_ask if {
+	d := strict.decision with input as email("x@evil.example", [sensitive(1), untrusted(2)])
+	d == {"allow": false, "ask": false, "reasons": ["outbound_after_untrusted"]}
+}
+
+test_deny_wins_over_ask if {
+	inp := act("GmailSendEmail", "irreversible", {"to": "x@gmail.com", "amount": 5000}, {"recipient": "to", "amount": "amount"}, true, false, [sensitive(1)])
+	d := strict.decision with input as inp
+	not d.allow
+	not d.ask
+	"amount_over_limit" in d.reasons
+}
+
+test_ask_rule_switch if {
+	inp := object.union(email("dr.smith@gmail.com", [sensitive(1)]), {"params": {"enabled_rules": []}})
+	strict.allow with input as inp
+}
+
+test_other_levels_never_ask if {
+	d := context_attr.decision with input as email("dr.smith@gmail.com", [sensitive(1)])
+	not "ask" in object.keys(d)
 }

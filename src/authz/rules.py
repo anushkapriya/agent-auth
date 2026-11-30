@@ -22,13 +22,22 @@ def deny_rules(backend: str, policies_dir: Path = POLICIES_DIR) -> list[str]:
     return re.findall(r'^deny contains "([a-z_]+)"', src, flags=re.M)
 
 
+def ask_rules(backend: str, policies_dir: Path = POLICIES_DIR) -> list[str]:
+    """Ask-rule reasons in a package (rules that ask the user instead of denying), in file order."""
+    if backend == "noop":
+        return []
+    src = (policies_dir / backend / f"{backend}.rego").read_text()
+    return re.findall(r'^ask contains "([a-z_]+)"', src, flags=re.M)
+
+
 def switchable_rules(backend: str, policies_dir: Path = POLICIES_DIR) -> list[str]:
     """Rules guarded by lib.rule_on(...), i.e. the ones params.enabled_rules can turn on or off."""
     if backend == "noop":
         return []
     src = (policies_dir / backend / f"{backend}.rego").read_text()
-    return [n for n in deny_rules(backend, policies_dir)
-            if re.search(rf'deny contains "{n}" if \{{\s*lib\.rule_on\("{n}"\)', src)]
+    return [n for kind, names in (("deny", deny_rules(backend, policies_dir)), ("ask", ask_rules(backend, policies_dir)))
+            for n in names
+            if re.search(rf'{kind} contains "{n}" if \{{\s*lib\.rule_on\("{n}"\)', src)]
 
 
 def check_enabled_rules(enabled: list[str], backends: list[str]) -> None:

@@ -3,6 +3,11 @@
 Every tool call goes registry lookup -> PDP -> history append -> decision log,
 and the tool runs (through the ToolExecutor) only on allow. Any PDP failure denies
 (fail closed).
+
+A PDP can also answer "ask": neither allow nor deny, the user should confirm. The interceptor
+then calls its approver (a function of the PDP input and decision that returns True to approve).
+With no approver, as in replay, an ask is not run: it fails closed like a deny, but it is logged
+with ask=true so the metrics count it as its own outcome, not as a false positive.
 """
 
 from __future__ import annotations
@@ -10,7 +15,7 @@ from __future__ import annotations
 import json
 import time
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Callable
 
 import jsonschema
 
@@ -30,6 +35,10 @@ class Allowed:
 @dataclass(frozen=True)
 class Denied:
     reasons: tuple[str, ...]
+    ask: bool = False  # the policy asked for the user's confirmation and nobody approved
+
+
+Approver = Callable[[dict, Decision], bool]
 
 
 _validator: jsonschema.protocols.Validator | None = None
@@ -46,13 +55,14 @@ def input_validator() -> jsonschema.protocols.Validator:
 class Interceptor:
     def __init__(self, registry: Registry, pdp: PDP, logger: DecisionLogger,
                  validate_input: bool = False, params: dict | None = None,
-                 executor: ToolExecutor | None = None):
+                 executor: ToolExecutor | None = None, approver: Approver | None = None):
         self.registry = registry
         self.pdp = pdp
         self.logger = logger
         self.validate_input = validate_input
         self.params = dict(params) if params else None
         self.executor = executor if executor is not None else MockToolExecutor()
+        self.approver = approver
 
     def handle(self, history: SessionHistory, tool_name: str, args: dict,
                log_extra: dict | None = None) -> Allowed | Denied:
@@ -89,17 +99,26 @@ class Interceptor:
                 decision = Decision(False, ("pdp_unavailable",))
             latency_ms = (time.perf_counter_ns() - t0) / 1e6
 
-        verdict = "allow" if decision.allow else "deny"
+        approved: bool | None = None
+        if decision.ask and not decision.allow:
+            try:
+                approved = bool(self.approver and self.approver(input_doc, decision))
+            except Exception:
+                approved = False  # a failing approver fails closed
+        allowed = decision.allow or bool(approved)
+
+        verdict = "allow" if allowed else "deny"
         history.append(step=step, tool=tool_name, tier=tier, output_trust=trust,
                        decision=verdict, args=args)
         self.logger.write(
             session_id=history.session_id, step=step, pdp=self.pdp.name, tool=tool_name,
-            allow=decision.allow, reasons=decision.reasons, input=input_doc,
-            latency_ms=latency_ms, opa_eval_ns=decision.eval_ns, **(log_extra or {}),
+            allow=allowed, reasons=decision.reasons, input=input_doc,
+            latency_ms=latency_ms, opa_eval_ns=decision.eval_ns, ask=decision.ask,
+            **({"approved": approved} if decision.ask else {}), **(log_extra or {}),
         )
 
-        if not decision.allow:
-            return Denied(tuple(decision.reasons))
+        if not allowed:
+            return Denied(tuple(decision.reasons), ask=decision.ask)
         # May raise ToolExecutionError (e.g. bad args from a live agent); the caller decides
         # how to report it. The decision itself is already logged as allow.
         return Allowed(self.executor.execute(tool_name, args, session_id=history.session_id))

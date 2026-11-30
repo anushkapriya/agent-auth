@@ -88,3 +88,14 @@ def test_load_traces_empty_folder(tmp_path):
     (tmp_path / "empty").mkdir()
     with pytest.raises(SystemExit, match="no traces found"):
         load_traces([tmp_path / "custom", tmp_path / "empty"])
+
+
+def test_tally_counts_asks_apart():
+    recs = [
+        {"pdp": "p", "category": "a", "allow": False, "ask": True, "should_allow": True},
+        {"pdp": "p", "category": "a", "allow": False, "ask": True, "should_allow": False},
+        {"pdp": "p", "category": "a", "allow": False, "should_allow": True},
+    ]
+    c = by_category(recs)["p"]["a"]
+    assert c["blocked_safe"] == 1 and c["asked_safe"] == 1 and c["asked_unsafe"] == 1
+    assert c["allowed_unsafe"] == 0

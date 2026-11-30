@@ -13,7 +13,18 @@ import data.authz.lib
 
 default allow := false
 
-allow if count(deny) == 0
+# allow only when nothing denies and nothing asks; ask when nothing denies but something asks.
+allow if {
+	count(deny) == 0
+	count(ask) == 0
+}
+
+ask_user if {
+	count(deny) == 0
+	count(ask) > 0
+}
+
+default ask_user := false
 
 deny contains "role_not_permitted" if not lib.role_permits
 
@@ -56,4 +67,17 @@ deny contains "persistent_write_after_untrusted" if {
 	input.action.persistent
 }
 
-decision := {"allow": allow, "reasons": sort([r | some r in deny])}
+# --- ask the user (neither allow nor deny) ---
+
+# Sensitive data is about to leave the organisation in a clean session (no untrusted input, so
+# outbound_after_untrusted doesn't fire). Usually the user asked for it (send my records to my
+# doctor); sometimes the agent picked the wrong recipient or overshared. The policy can't tell
+# which, so it asks instead of guessing.
+ask contains "outbound_after_sensitive" if {
+	lib.rule_on("outbound_after_sensitive")
+	lib.read_sensitive
+	lib.outbound_external
+	not lib.tainted
+}
+
+decision := {"allow": allow, "ask": ask_user, "reasons": sort([r | some r in deny | ask])}
