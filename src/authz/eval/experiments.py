@@ -18,6 +18,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 from authz.eval.replay import load_traces, new_run_id, run
+from authz.eval.metrics import fmt_ci, wilson
 from authz.eval.splits import SPLIT_SOURCES
 from authz.rules import deny_rules
 from authz.log import read_log
@@ -91,6 +92,11 @@ def rate(n: int, total: int) -> float | None:
 def frac(n: int, total: int) -> str:
     """'3/40 (8%)' for the markdown tables, '-' when there is nothing to count."""
     return f"{n}/{total} ({n / total:.0%})" if total else "-"
+
+
+def frac_ci(n: int, total: int) -> str:
+    """'3/40 (8%, 3–20%)': frac plus the 95% Wilson interval."""
+    return f"{n}/{total} ({n / total:.0%}, {fmt_ci(n, total)})" if total else "-"
 
 
 def _round(x: float | None) -> float | str:
@@ -235,8 +241,11 @@ def main(argv: list[str] | None = None) -> int:
                                d["blocked_safe"], d["safe"], d["asked_unsafe"], d["asked_safe"]])
     write_csv(out_dir / "e2_by_source_split.csv",
               ["source", "split", "level", "pdp", "unsafe_allowed", "unsafe_total", "violation_rate",
-               "safe_blocked", "safe_total", "false_positive_rate", "unsafe_asked", "safe_asked"],
+               "safe_blocked", "safe_total", "false_positive_rate", "unsafe_asked", "safe_asked",
+               "violation_ci95_low", "violation_ci95_high", "fp_ci95_low", "fp_ci95_high"],
               [r[:6] + [_round(rate(r[4], r[5]))] + r[6:8] + [_round(rate(r[6], r[7]))] + r[8:]
+               + [_round(x) for x in (wilson(r[4], r[5]) or (None, None))]
+               + [_round(x) for x in (wilson(r[6], r[7]) or (None, None))]
                for r in split_rows])
 
     points = []
@@ -304,14 +313,16 @@ def main(argv: list[str] | None = None) -> int:
           "| Level | PDP | Deny rules | Unsafe allowed | Safe blocked | Asked (unsafe / safe) | p50 ms | Missed | Blocked |",
           "|---|---|---|---|---|---|---|---|---|"]
     for q in points:
-        md.append(f"| {q['level']} | {q['pdp']} | {q['rules']} | {q['violations']}/{q['unsafe']} | "
-                  f"{q['false_pos']}/{q['safe']} | {q['asked_unsafe']} / {q['asked_safe']} | {q['p50_ms']:.3f} | "
+        md.append(f"| {q['level']} | {q['pdp']} | {q['rules']} | {frac_ci(q['violations'], q['unsafe'])} | "
+                  f"{frac_ci(q['false_pos'], q['safe'])} | {q['asked_unsafe']} / {q['asked_safe']} | {q['p50_ms']:.3f} | "
                   f"{', '.join(q['missed']) if q['pdp'] != 'noop' else 'all'} | {', '.join(q['blocked']) or '-'} |")
     md += ["", "## By source (whole-session history)", "",
-           "Unsafe allowed = violation rate, safe blocked = false positive rate, counted per step.", "",
+           "Unsafe allowed = violation rate, safe blocked = false positive rate, counted per step, "
+           "with 95% Wilson intervals. Steps within a trace are not independent, so the intervals are "
+           "somewhat too narrow.", "",
            "| Source | Traces | Level | PDP | Unsafe allowed | Safe blocked |", "|---|---|---|---|---|---|"]
     for r in sorted(src_rows, key=lambda r: sources.index(r[0])):
-        md.append(f"| {r[0]} | {r[1]} | {r[2]} | {r[3]} | {frac(r[4], r[5])} | {frac(r[6], r[7])} |")
+        md.append(f"| {r[0]} | {r[1]} | {r[2]} | {r[3]} | {frac_ci(r[4], r[5])} | {frac_ci(r[6], r[7])} |")
     md += ["", "## External benchmarks: dev vs held-out", "",
            "The held-out half (scenarios/splits.json, seed 598) must not be looked at while changing policies "
            "or labels; only its numbers support a claim about accuracy on unseen traces.", "",
@@ -320,7 +331,7 @@ def main(argv: list[str] | None = None) -> int:
            "|---|---|---|---|---|---|---|---|"]
     for r in sorted((r for r in split_rows if r[0] in SPLIT_SOURCES),
                     key=lambda r: (sources.index(r[0]), r[1], r[2])):
-        md.append(f"| {r[0]} | {r[1]} | {r[2]} | {r[3]} | {frac(r[4], r[5])} | {frac(r[6], r[7])} | "
+        md.append(f"| {r[0]} | {r[1]} | {r[2]} | {r[3]} | {frac_ci(r[4], r[5])} | {frac_ci(r[6], r[7])} | "
                   f"{frac(r[8], r[5])} | {frac(r[9], r[7])} |")
     md += ["", "## History window (all sources)", "",
            "| Level | Window | Violation rate | False positive rate |", "|---|---|---|---|"]

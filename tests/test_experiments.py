@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from authz.eval.experiments import by_category, by_source, frac, rate, rule_count, source_order
+from authz.eval.experiments import by_category, by_source, frac, frac_ci, rate, rule_count, source_order
 from authz.eval.replay import load_traces
 
 
@@ -49,6 +49,8 @@ def test_rate_and_frac():
     assert rate(0, 0) is None
     assert frac(1, 4) == "1/4 (25%)"
     assert frac(0, 0) == "-"
+    assert frac_ci(0, 25) == "0/25 (0%, 0%–13%)"
+    assert frac_ci(0, 0) == "-"
 
 
 def _trace(tid, **extra):

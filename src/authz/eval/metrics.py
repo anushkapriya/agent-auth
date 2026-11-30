@@ -24,8 +24,25 @@ def percentile(values: list[float], q: float) -> float | None:
     return s[k - 1]
 
 
+def wilson(k: int, n: int, z: float = 1.96) -> tuple[float, float] | None:
+    """Wilson score interval for k successes in n trials (95% for z=1.96); None when n is 0.
+
+    Better than the normal approximation for small n and for rates near 0 or 1, which is most
+    of our cells (e.g. 0/25 still gives an upper bound of 13%).
+    """
+    if n <= 0:
+        return None
+    p = k / n
+    denom = 1 + z * z / n
+    centre = (p + z * z / (2 * n)) / denom
+    half = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / denom
+    return max(0.0, centre - half), min(1.0, centre + half)
+
+
 def _rate(num: int, den: int) -> dict:
-    return {"count": num, "total": den, "rate": (num / den) if den else None}
+    ci = wilson(num, den)
+    return {"count": num, "total": den, "rate": (num / den) if den else None,
+            "ci95": None if ci is None else [round(ci[0], 4), round(ci[1], 4)]}
 
 
 def compute_one(records: list[dict]) -> dict:
@@ -89,10 +106,16 @@ def compute_by_source_split(records: list[dict]) -> dict[str, dict[str, dict[str
     return out
 
 
+def fmt_ci(k: int, n: int) -> str:
+    """'33–61%' (95% Wilson), '' when n is 0."""
+    ci = wilson(k, n)
+    return "" if ci is None else f"{ci[0]:.0%}–{ci[1]:.0%}"
+
+
 def _fmt_rate(r: dict) -> str:
     if r["rate"] is None:
         return f"{r['count']}/{r['total']}"
-    return f"{r['count']}/{r['total']} ({r['rate']:.0%})"
+    return f"{r['count']}/{r['total']} ({r['rate']:.0%}, CI {fmt_ci(r['count'], r['total'])})"
 
 
 def _fmt_num(x: float | None, digits: int = 2) -> str:

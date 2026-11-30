@@ -375,7 +375,9 @@ policies or registry labels:
 The split is made by `src/authz/eval/splits.py` with seed 598 (`python -m authz.eval.splits --check` verifies the
 committed file). Every decision is logged with its trace's `split`; `replay` prints rates by source and split,
 `--split heldout` replays only the held-out half, and `experiments` writes `e2_by_source_split.csv` and a
-dev vs held-out table in `results.md`. Report held-out numbers as the accuracy claim; the split was made after
+dev vs held-out table in `results.md`. Rates in `replay` output, `summary.json` (`ci95`) and the
+`experiments` tables carry 95% Wilson intervals; with 20 to 40 unsafe steps per cell they are wide (18/20 is 70–97%),
+and since steps in one trace are not independent they are, if anything, too narrow. Report held-out numbers as the accuracy claim; the split was made after
 the current rules were written, so even it is only clean for changes made from now on.
 
 ## Layout
