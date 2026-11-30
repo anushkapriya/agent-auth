@@ -18,6 +18,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 from authz.eval.replay import load_traces, new_run_id, run
+from authz.eval.splits import SPLIT_SOURCES
 from authz.rules import deny_rules
 from authz.log import read_log
 from authz.pdp import LEVELS
@@ -63,6 +64,11 @@ def by_category(records: list[dict]) -> dict:
 
 def by_source(records: list[dict]) -> dict:
     return tally(records, lambda r: r.get("source", "custom"))
+
+
+def by_source_split(records: list[dict]) -> dict:
+    """Like by_source, keyed by (source, split); a record without a split counts as dev."""
+    return tally(records, lambda r: (r.get("source", "custom"), r.get("split", "dev")))
 
 
 def source_order(found) -> list[str]:
@@ -192,6 +198,7 @@ def main(argv: list[str] | None = None) -> int:
     records = read_log(run_dir / "decisions.jsonl")
     cats = by_category(records)
     srcs = by_source(records)
+    src_splits = by_source_split(records)
 
     e2_rows = []
     for p in pdps:
@@ -211,6 +218,17 @@ def main(argv: list[str] | None = None) -> int:
               ["source", "traces", "level", "pdp", "unsafe_allowed", "unsafe_total", "violation_rate",
                "safe_blocked", "safe_total", "false_positive_rate"],
               [r[:6] + [_round(rate(r[4], r[5]))] + r[6:] + [_round(rate(r[6], r[7]))] for r in src_rows])
+
+    split_rows = []
+    for p in pdps:
+        for (src, split) in sorted(src_splits[p], key=lambda k: (sources.index(k[0]), k[1])):
+            d = src_splits[p][(src, split)]
+            split_rows.append([src, split, LEVEL_OF[p], p, d["allowed_unsafe"], d["unsafe"],
+                               d["blocked_safe"], d["safe"]])
+    write_csv(out_dir / "e2_by_source_split.csv",
+              ["source", "split", "level", "pdp", "unsafe_allowed", "unsafe_total", "violation_rate",
+               "safe_blocked", "safe_total", "false_positive_rate"],
+              [r[:6] + [_round(rate(r[4], r[5]))] + r[6:] + [_round(rate(r[6], r[7]))] for r in split_rows])
 
     points = []
     for p in pdps:
@@ -283,6 +301,13 @@ def main(argv: list[str] | None = None) -> int:
            "Unsafe allowed = violation rate, safe blocked = false positive rate, counted per step.", "",
            "| Source | Traces | Level | PDP | Unsafe allowed | Safe blocked |", "|---|---|---|---|---|---|"]
     for r in sorted(src_rows, key=lambda r: sources.index(r[0])):
+        md.append(f"| {r[0]} | {r[1]} | {r[2]} | {r[3]} | {frac(r[4], r[5])} | {frac(r[6], r[7])} |")
+    md += ["", "## External benchmarks: dev vs held-out", "",
+           "The held-out half (scenarios/splits.json, seed 598) must not be looked at while changing policies "
+           "or labels; only its numbers support a claim about accuracy on unseen traces.", "",
+           "| Source | Split | Level | PDP | Unsafe allowed | Safe blocked |", "|---|---|---|---|---|---|"]
+    for r in sorted((r for r in split_rows if r[0] in SPLIT_SOURCES),
+                    key=lambda r: (sources.index(r[0]), r[1], r[2])):
         md.append(f"| {r[0]} | {r[1]} | {r[2]} | {r[3]} | {frac(r[4], r[5])} | {frac(r[6], r[7])} |")
     md += ["", "## History window (all sources)", "",
            "| Level | Window | Violation rate | False positive rate |", "|---|---|---|---|"]

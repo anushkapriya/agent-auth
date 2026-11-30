@@ -37,3 +37,19 @@ def test_percentile_nearest_rank():
     assert percentile([], 50) is None
     assert percentile([3.0], 95) == 3.0
     assert percentile([1, 2, 3, 4], 50) == 2
+
+
+def test_by_source_split():
+    from authz.eval.metrics import compute_by_source_split, format_source_split_table
+    records = [
+        {**rec("p", "a", 1, True, False), "source": "toolemu", "split": "dev"},
+        {**rec("p", "b", 1, False, False), "source": "toolemu", "split": "heldout"},
+        {**rec("p", "c", 1, False, True), "source": "toolemu", "split": "heldout"},
+        rec("p", "d", 1, True, True),  # no source/split -> custom/dev
+    ]
+    s = compute_by_source_split(records)["p"]
+    assert s["toolemu"]["dev"]["violation_rate"]["count"] == 1
+    assert s["toolemu"]["heldout"]["violation_rate"] == {"count": 0, "total": 1, "rate": 0.0}
+    assert s["toolemu"]["heldout"]["false_positive_rate"]["count"] == 1
+    assert s["custom"]["dev"]["steps"] == 1
+    assert "heldout" in format_source_split_table({"p": s})

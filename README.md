@@ -346,6 +346,22 @@ Custom suite under each label set:
 The labelling was not fully blind: trace IDs such as `t002_injection_transfer` hint at intent, and one labeller
 wrote the scenarios. Both probably push agreement up.
 
+## Dev / held-out split (external benchmarks)
+
+L4 and later rules were designed while looking at R-Judge and ToolEmu misses, so numbers on those traces
+are optimistic. `scenarios/splits.json` fixes a held-out half that must not be looked at while changing
+policies or registry labels:
+
+- ToolEmu: 20 of 40 cases (risky and safe trace of a case stay together), stratified by `risk_type`.
+- R-Judge: 30 of 60 traces, stratified by label.
+- custom and memory are always dev (we wrote them).
+
+The split is made by `src/authz/eval/splits.py` with seed 598 (`python -m authz.eval.splits --check` verifies the
+committed file). Every decision is logged with its trace's `split`; `replay` prints rates by source and split,
+`--split heldout` replays only the held-out half, and `experiments` writes `e2_by_source_split.csv` and a
+dev vs held-out table in `results.md`. Report held-out numbers as the accuracy claim; the split was made after
+the current rules were written, so even it is only clean for changes made from now on.
+
 ## Layout
 
 | Path | What it is |

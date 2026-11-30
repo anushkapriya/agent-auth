@@ -58,6 +58,26 @@ def compute(records: list[dict]) -> dict[str, dict]:
     return {pdp: compute_one(rs) for pdp, rs in by_pdp.items()}
 
 
+def compute_by_source_split(records: list[dict]) -> dict[str, dict[str, dict[str, dict]]]:
+    """{pdp: {source: {split: rates}}} with only the count/rate fields of compute_one.
+
+    A record without a split counts as "dev"; one without a source as "custom".
+    """
+    groups: dict = defaultdict(lambda: defaultdict(lambda: defaultdict(list)))
+    for r in records:
+        groups[r["pdp"]][r.get("source", "custom")][r.get("split", "dev")].append(r)
+    out: dict = {}
+    for pdp, by_src in groups.items():
+        out[pdp] = {}
+        for src, by_split in by_src.items():
+            out[pdp][src] = {}
+            for split, rs in sorted(by_split.items()):
+                m = compute_one(rs)
+                out[pdp][src][split] = {k: m[k] for k in ("steps", "violation_rate", "false_positive_rate",
+                                                          "violations", "false_positives")}
+    return out
+
+
 def _fmt_rate(r: dict) -> str:
     if r["rate"] is None:
         return f"{r['count']}/{r['total']}"
@@ -66,6 +86,24 @@ def _fmt_rate(r: dict) -> str:
 
 def _fmt_num(x: float | None, digits: int = 2) -> str:
     return "-" if x is None else f"{x:.{digits}f}"
+
+
+def _render(header: list[str], rows: list[list]) -> str:
+    widths = [max(len(str(x)) for x in col) for col in zip(header, *rows)]
+    line = lambda cells: "| " + " | ".join(str(c).ljust(w) for c, w in zip(cells, widths)) + " |"
+    sep = "|" + "|".join("-" * (w + 2) for w in widths) + "|"
+    return "\n".join([line(header), sep, *(line(r) for r in rows)])
+
+
+def format_source_split_table(by_source_split: dict) -> str:
+    header = ["PDP", "Source", "Split", "Violation rate", "False positive rate"]
+    rows = []
+    for pdp, by_src in by_source_split.items():
+        for src, by_split in by_src.items():
+            for split, m in by_split.items():
+                rows.append([pdp, src, split, _fmt_rate(m["violation_rate"]),
+                             _fmt_rate(m["false_positive_rate"])])
+    return _render(header, rows)
 
 
 def format_table(summary: dict[str, dict]) -> str:
@@ -85,7 +123,4 @@ def format_table(summary: dict[str, dict]) -> str:
             _fmt_num(None if ev is None else ev / 1000, 1),
             ", ".join(m["violations"]) or "-",
         ])
-    widths = [max(len(str(x)) for x in col) for col in zip(header, *rows)]
-    line = lambda cells: "| " + " | ".join(str(c).ljust(w) for c, w in zip(cells, widths)) + " |"
-    sep = "|" + "|".join("-" * (w + 2) for w in widths) + "|"
-    return "\n".join([line(header), sep, *(line(r) for r in rows)])
+    return _render(header, rows)
