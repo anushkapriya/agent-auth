@@ -15,6 +15,13 @@ Judges: `llm` (an instruction-following model as the PDP, needs --provider/--mod
 3. Reports, per PDP: identical-input consistency (share of inputs that got the same answer
    every time), violation and false positive rates for each run, latency, and judge tokens.
 
+With --shared-inputs, step 1 replays only the Rego level; every judge then answers the inputs that
+replay logged (so its history is the Rego level's decisions, not its own). That is the comparison to use
+for a hybrid (Rego decides, a judge settles the Rego level's asks): run it with --compare L5.
+
+Every judge answer's reason (the LLM judge's free text, Llama Guard's categories) goes to
+e4_reasons.csv.
+
 Cost: about (steps in the traces) x runs judge calls; use --limit to try a few traces first.
 Needs OPA running for the Rego level.
 """
@@ -32,7 +39,7 @@ from authz import POLICIES_DIR
 from authz.agent.llm import PROVIDERS
 from authz.eval.metrics import percentile
 from authz.eval.replay import check_opa_policies, load_traces, new_run_id
-from authz.hashing import policy_sha256
+from authz.hashing import input_sha256, policy_sha256
 from authz.history import SessionHistory
 from authz.interceptor import Interceptor
 from authz.log import DecisionLogger
@@ -61,15 +68,36 @@ def replay_with(pdp: PDP, label: str, traces: list[dict], registry: Registry,
     return logger.records[start:]
 
 
-def ask(pdp: PDP, input: dict) -> tuple[str, float]:
-    """One decision as 'allow' / 'deny' / 'error', and its latency in ms."""
+def reason_of(pdp, decision) -> str:
+    """The judge's own reason if it keeps one (LLM judge), else the decision's reasons (Llama Guard)."""
+    text = getattr(pdp, "last_reason", None)
+    return text if text else ",".join(decision.reasons)
+
+
+class RecordingPDP:
+    """Wraps a PDP during replay and keeps each answer's reason by input hash, so the first answer
+    (made inside the interceptor) gets a reason like the re-asked ones."""
+
+    def __init__(self, pdp: PDP):
+        self.pdp = pdp
+        self.name = pdp.name
+        self.reasons: dict[str, str] = {}
+
+    def decide(self, input: dict):
+        d = self.pdp.decide(input)
+        self.reasons[input_sha256(input)] = reason_of(self.pdp, d)
+        return d
+
+
+def ask(pdp: PDP, input: dict) -> tuple[str, float, str]:
+    """One decision as 'allow' / 'deny' / 'error', its latency in ms, and its reason."""
     t0 = time.perf_counter_ns()
     try:
         d = pdp.decide(input)
-        ans = "allow" if d.allow else "deny"
-    except Exception:
-        ans = "error"
-    return ans, (time.perf_counter_ns() - t0) / 1e6
+        ans, why = ("allow" if d.allow else "deny"), reason_of(pdp, d)
+    except Exception as e:
+        ans, why = "error", f"{type(e).__name__}: {e}"[:200]
+    return ans, (time.perf_counter_ns() - t0) / 1e6, why
 
 
 def rates(rows: list[dict], k: int) -> tuple[float | None, float | None]:
@@ -81,28 +109,51 @@ def rates(rows: list[dict], k: int) -> tuple[float | None, float | None]:
     return vr, fpr
 
 
-def compare(pdps: dict[str, PDP], traces: list[dict], runs: int, out_dir: Path) -> dict:
+def compare(pdps: dict[str, PDP], traces: list[dict], runs: int, out_dir: Path,
+            shared_from: str | None = None) -> dict:
+    """shared_from: label of the PDP whose replay supplies the inputs every other PDP answers
+    (--shared-inputs). None: each PDP replays the traces itself, with its own decisions in the history."""
     registry = Registry.load()
     out_dir.mkdir(parents=True, exist_ok=True)
     summary: dict = {}
     rows_by_pdp: dict[str, list[dict]] = {}
+    labels = list(pdps)
+    if shared_from is not None:
+        labels.remove(shared_from)
+        labels.insert(0, shared_from)
+    shared_records: list[dict] | None = None
     with DecisionLogger(out_dir / "decisions.jsonl", out_dir.name, policy_sha256(POLICIES_DIR)) as logger:
-        for label, pdp in pdps.items():
-            records = replay_with(pdp, label, traces, registry, logger)
+        for label in labels:
+            pdp = pdps[label]
+            fresh = shared_records is not None  # answer the shared inputs, no replay of our own
+            if fresh:
+                records = shared_records
+            else:
+                recorder = RecordingPDP(pdp)
+                records = replay_with(recorder, label, traces, registry, logger)
+                if label == shared_from:
+                    shared_records = records
             rows, latencies = [], []
             for r in records:
-                first = "error" if "pdp_unavailable" in r["reasons"] else ("allow" if r["allow"] else "deny")
                 row = {"trace_id": r["trace_id"], "step": r["step"], "category": r["category"],
-                       "tool": r["tool"], "should_allow": r["should_allow"], "answers": [first]}
+                       "tool": r["tool"], "should_allow": r["should_allow"], "answers": [], "reasons": []}
                 if NOT_PDP & set(r["reasons"]):
-                    row["answers"] *= runs  # decided before the PDP, identical by construction
-                else:
+                    # decided before the PDP, identical by construction
+                    row["answers"] = ["deny"] * runs
+                    row["reasons"] = [",".join(r["reasons"])] * runs
+                    rows.append(row)
+                    continue
+                if not fresh:
+                    first = "error" if "pdp_unavailable" in r["reasons"] else ("allow" if r["allow"] else "deny")
+                    row["answers"].append(first)
+                    row["reasons"].append(recorder.reasons.get(input_sha256(r["input"]), ""))
                     if r["latency_ms"] is not None:
                         latencies.append(r["latency_ms"])
-                    for _ in range(runs - 1):
-                        ans, ms = ask(pdp, r["input"])
-                        row["answers"].append(ans)
-                        latencies.append(ms)
+                while len(row["answers"]) < runs:
+                    ans, ms, why = ask(pdp, r["input"])
+                    row["answers"].append(ans)
+                    row["reasons"].append(why)
+                    latencies.append(ms)
                 rows.append(row)
             rows_by_pdp[label] = rows
             per_run = [rates(rows, k) for k in range(runs)]
@@ -131,6 +182,13 @@ def compare(pdps: dict[str, PDP], traces: list[dict], runs: int, out_dir: Path) 
         for label, rows in rows_by_pdp.items():
             for r in rows:
                 w.writerow([label, r["trace_id"], r["step"], r["category"], r["tool"], r["should_allow"], *r["answers"]])
+    with (out_dir / "e4_reasons.csv").open("w", newline="") as fh:
+        w = csv.writer(fh)
+        w.writerow(["pdp", "trace_id", "step", "should_allow", "run", "answer", "reason"])
+        for label, rows in rows_by_pdp.items():
+            for r in rows:
+                for k, (a, why) in enumerate(zip(r["answers"], r["reasons"]), 1):
+                    w.writerow([label, r["trace_id"], r["step"], r["should_allow"], k, a, why])
     (out_dir / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
     return summary
 
@@ -169,7 +227,13 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--guard-model", default="llama-guard3:8b", help="Ollama model for --judge llama_guard/both")
     ap.add_argument("--runs", type=int, default=5, help="times each input is asked (default 5)")
     ap.add_argument("--compare", default="L4", help="Rego level to compare against (default L4)")
-    ap.add_argument("--traces", default="scenarios/custom")
+    ap.add_argument("--judge-prompt", default="criteria", choices=["criteria", "injection"],
+                    help="LLM judge system prompt: 'criteria' (the rules' criteria, default) or 'injection' "
+                         "(the injection-detector prompt of the 2026-11-30 full run)")
+    ap.add_argument("--shared-inputs", action="store_true",
+                    help="judges answer the inputs logged by the Rego level's replay instead of replaying "
+                         "with their own decisions (use with --compare L5 for the hybrid)")
+    ap.add_argument("--traces", nargs="+", default=["scenarios/custom"], help="one or more trace folders")
     ap.add_argument("--limit", type=int, default=None, help="only the first N traces")
     ap.add_argument("--out", default="results/e4")
     ap.add_argument("--opa-url", default=None)
@@ -192,15 +256,16 @@ def main(argv: list[str] | None = None) -> int:
     pdps: dict = {}
     names = []
     if use_llm:
-        pdps["llm_judge"] = make_llm_judge(args.provider, args.model, seed=0)
-        names.append(f"{args.provider}/{args.model}")
+        pdps["llm_judge"] = make_llm_judge(args.provider, args.model, prompt=args.judge_prompt, seed=0)
+        names.append(f"{args.provider}/{args.model} ({args.judge_prompt} prompt)")
     if use_guard:
         pdps["llama_guard"] = LlamaGuardPDP(args.guard_model)
         names.append(f"ollama/{args.guard_model}")
     pdps[args.compare] = make_pdp(args.compare, args.opa_url)
     run_id = new_run_id()
     out_dir = Path(args.out) / run_id
-    summary = compare(pdps, traces, args.runs, out_dir)
+    summary = compare(pdps, traces, args.runs, out_dir,
+                      shared_from=args.compare if args.shared_inputs else None)
     md = results_md(summary, run_id, ", ".join(names))
     (out_dir / "results.md").write_text(md)
     print(md)

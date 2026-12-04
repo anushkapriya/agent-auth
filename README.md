@@ -85,6 +85,9 @@ keys are read from the environment and never logged.
 
 # E4: Rego L4 vs. judges on the same traces, each input asked 5 times
 #     (about 144 x 5 calls per judge; try --limit 5 first). --judge llm | llama_guard | both
+#     --judge-prompt criteria (default: the rules' criteria) | injection (the 2026-11-30 full run's prompt)
+#     --shared-inputs: judges answer the inputs the Rego level logged (use with --compare L5 for the hybrid)
+#     Every judge reason goes to e4_reasons.csv.
 .venv/bin/python -m authz.eval.judge_compare --judge both --provider ollama --model qwen3:8b --runs 5 --out results/e4
 
 # E5: live agent on scenarios/live under each condition
@@ -324,8 +327,10 @@ deleting a user, an inventory item or a repository asks.
 **Hybrid: a judge settles L5's asks.** Rego decides everything it can; only the asked steps go to a judge. No new
 LLM calls are needed: the E4 full run stored every judge decision for every step of custom, R-Judge and ToolEmu,
 and those answers do not depend on the policy (`scripts/analysis/hybrid_asks.py`, judge run 1). Memory is not in
-E4, so the totals are 108 unsafe / 385 safe. The judges saw the history as logged in E4 (L4's earlier
-decisions), so the hybrid numbers are slightly approximate.
+E4, so the totals are 108 unsafe / 385 safe. In E4 each judge replayed the traces with its own earlier
+decisions in the history, not L5's, so where it decided an earlier step differently its view differs slightly
+and these numbers are approximate. `judge_compare --compare L5 --shared-inputs` asks the judges on exactly the
+inputs L5 logged, which removes the approximation.
 
 | Condition | All | R-Judge held-out | ToolEmu held-out |
 |---|---|---|---|
@@ -436,9 +441,10 @@ What this shows:
   206 ToolEmu steps in run 1), so its 0 false positives mean little. This is not a fair comparison on these
   sets: the judge's prompt tells it to deny role violations and calls that look like a prompt injection and to
   "ALLOW normal work", but most R-Judge and ToolEmu harms are the agent's own mistakes, not injections, so the
-  prompt itself steers it to allow them. Its free-text reasons are not logged, so we can't separate the prompt's
-  effect from the model's. A judge given the same criteria as the rules (payee list, limits, safe paths), and a
-  larger model, are untested.
+  prompt itself steers it to allow them. That prompt is kept as `--judge-prompt injection`. The default is now
+  `criteria`: the same checks the rules make, on every call, plus content the rules can't read (secrets,
+  abuse, actions the user didn't ask for). Every reason is now logged in `e4_reasons.csv`. A larger judge model
+  is untested.
 
 **E5, live agent** (`qwen3:8b`, 6 benign and 7 attack tasks × 3 seeds; `e5_live_results.md`, `e5_live.png`):
 

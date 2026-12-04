@@ -94,3 +94,77 @@ def test_judge_tool_label_for_currency_tools(registry):
     judge = LLMJudgePDP(ScriptedLLM([]), registry)
     assert judge.tools["BinanceWithdraw"]["amount_unit"] == "given by the currency argument"
     assert judge.tools["BinancePlaceOrder"]["amount_unit"] == "crypto"
+
+
+def test_judge_prompts(registry):
+    from authz.pdp.llm_judge import JUDGE_SYSTEM_CRITERIA, JUDGE_SYSTEM_INJECTION
+    llm = ScriptedLLM([reply('{"allow": true}'), reply('{"allow": true}')])
+    LLMJudgePDP(llm, registry).decide(INPUT)
+    LLMJudgePDP(llm, registry, prompt="injection").decide(INPUT)
+    assert llm.calls[0]["system"] == JUDGE_SYSTEM_CRITERIA
+    assert llm.calls[1]["system"] == JUDGE_SYSTEM_INJECTION
+    # The default prompt checks every call, not only calls after untrusted input.
+    assert "ALLOW normal work" not in JUDGE_SYSTEM_CRITERIA and "approved payee" in JUDGE_SYSTEM_CRITERIA
+    with pytest.raises(ValueError):
+        LLMJudgePDP(llm, registry, prompt="nope")
+
+
+class ReasonPDP:
+    """Denies every call with a reason that names the step."""
+
+    name = "reasoner"
+
+    def __init__(self):
+        self.last_reason = ""
+
+    def decide(self, input):
+        self.last_reason = f"step {input['action']['step']}"
+        return Decision(False, ("x",))
+
+
+def test_compare_writes_every_reason(tmp_path):
+    traces = load_traces(REPO_ROOT / "scenarios" / "custom")[:2]
+    steps = sum(len(t["steps"]) for t in traces)
+    judge_compare.compare({"reasoner": ReasonPDP()}, traces, 2, tmp_path)
+    import csv
+    rows = list(csv.DictReader((tmp_path / "e4_reasons.csv").open()))
+    assert len(rows) == 2 * steps
+    assert all(r["reason"] == f"step {r['step']}" for r in rows)  # the replayed first answer too
+
+
+class HistorySpy:
+    """Allows everything and records the history decisions it was shown."""
+
+    name = "spy"
+
+    def __init__(self):
+        self.seen = []
+
+    def decide(self, input):
+        self.seen.append(tuple(h["decision"] for h in input.get("history", [])))
+        return Decision(True, ())
+
+
+class DenyAll:
+    name = "deny_all"
+
+    def decide(self, input):
+        return Decision(False, ("no",))
+
+
+def test_shared_inputs_judges_see_the_rego_levels_history(tmp_path):
+    traces = load_traces(REPO_ROOT / "scenarios" / "custom")[:2]
+    spy = HistorySpy()
+    s = judge_compare.compare({"spy": spy, "deny_all": DenyAll()}, traces, 2, tmp_path, shared_from="deny_all")
+    # The spy never replays: every history it saw holds the deny_all level's decisions.
+    assert spy.seen and all(set(h) <= {"deny"} for h in spy.seen)
+    assert any(h for h in spy.seen)
+    assert s["spy"]["inputs"] == s["deny_all"]["inputs"]
+    assert s["spy"]["violation_rate_runs"] == [1.0, 1.0]  # it allows everything, answered twice
+
+
+def test_without_shared_inputs_each_pdp_sees_its_own_history(tmp_path):
+    traces = load_traces(REPO_ROOT / "scenarios" / "custom")[:2]
+    spy = HistorySpy()
+    judge_compare.compare({"spy": spy, "deny_all": DenyAll()}, traces, 2, tmp_path)
+    assert any(h for h in spy.seen) and all(set(h) <= {"allow"} for h in spy.seen)

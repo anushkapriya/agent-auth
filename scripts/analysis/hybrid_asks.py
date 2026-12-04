@@ -4,12 +4,15 @@ No new LLM calls. The E4 full run stored every judge decision for every step of 
 and ToolEmu (docs/figures/full-run/e4_<dataset>_decisions.csv, 5 runs each), and those answers do
 not depend on the Rego policy. This joins them with an L5 replay log on (trace_id, step).
 
-Caveat: the judges saw the history as logged in the E4 run (L4's earlier decisions). Where L5
-decided an earlier step differently, the judge's view of that history differs slightly.
+Caveat: in E4 each judge replayed the traces with its own earlier decisions in the history, not
+L5's. Where it decided an earlier step differently, its view of that history differs slightly.
+For exact numbers, run judge_compare with --compare L5 --shared-inputs and pass its run folder
+with --e4 (it reads e4_decisions.csv there instead of the stored full-run files).
 
 Usage (repo root, after an L5 replay):
     python scripts/analysis/hybrid_asks.py results/l5-review/<run_id>/decisions.jsonl
-With no argument, the newest decisions.jsonl under results/l5-review/ is used.
+    python scripts/analysis/hybrid_asks.py --e4 results/e4-judge-l5/<run_id> [L5 log]
+With no log argument, the newest decisions.jsonl under results/l5-review/ is used.
 """
 from __future__ import annotations
 
@@ -37,6 +40,12 @@ def l5_log(argv: list[str]) -> Path:
 
 
 def main(argv: list[str]) -> int:
+    e4_files = [E4 / f"e4_{ds}_decisions.csv" for ds in DATASETS]
+    if argv[:1] == ["--e4"]:
+        if len(argv) < 2:
+            sys.exit("--e4 needs a judge_compare run folder")
+        e4_files = [Path(argv[1]) / "e4_decisions.csv"]
+        argv = argv[2:]
     log = l5_log(argv)
     l5 = {}
     for line in log.open():
@@ -47,8 +56,8 @@ def main(argv: list[str]) -> int:
         l5[(r["trace_id"], int(r["step"]))] = (r["source"], r["split"], r["should_allow"], got)
 
     judge = defaultdict(dict)  # judge -> (trace, step) -> [run1..run5]
-    for ds in DATASETS:
-        for r in csv.DictReader((E4 / f"e4_{ds}_decisions.csv").open()):
+    for f in e4_files:
+        for r in csv.DictReader(f.open()):
             if r["pdp"] in dict(JUDGES):
                 judge[r["pdp"]][(r["trace_id"], int(r["step"]))] = [r[f"run{i}"] for i in range(1, 6)]
 
@@ -81,7 +90,8 @@ def main(argv: list[str]) -> int:
                     row[c][1] += 1
                     row[c][0] += o == "allow"
 
-    print(f"L5 log: {log}\n")
+    print(f"L5 log: {log}")
+    print(f"judge decisions: {', '.join(str(f) for f in e4_files)}\n")
     print("| Source | Split | Condition | Unsafe allowed | Safe blocked |")
     print("|---|---|---|---|---|")
     order = [("all", "all")] + [(d, s) for d in DATASETS for s in ("all", "dev", "heldout")]
