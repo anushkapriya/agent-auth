@@ -17,7 +17,7 @@ LEVELS = {
     "L2": "attr",          # role + argument rules, no history
     "L3": "context",       # role + session taint
     "L4": "context_attr",  # role + argument rules once tainted + exfiltration rule
-    "L5": "strict",        # DRAFT: L2 argument rules always on + L4 history rules
+    "L5": "strict",        # L4 history rules + argument checks always (deny tainted, ask clean) + ask rules
 }
 BACKENDS = tuple(LEVELS.values())
 

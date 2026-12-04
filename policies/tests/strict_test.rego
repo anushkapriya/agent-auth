@@ -1,4 +1,5 @@
-# L5 (strict, draft): L2's argument checks with no taint needed, plus L4's history rules.
+# L5 (strict): L2's argument checks on every irreversible call (deny when tainted, ask when clean),
+# L4's history rules, and two ask rules for untrusted input that no argument check covers.
 package authz.strict_test
 
 import data.authz.context_attr
@@ -21,19 +22,37 @@ delete(path, history) := act("delete_file", "irreversible", {"path": path}, {"pa
 
 email(to, history) := act("GmailSendEmail", "write", {"to": to, "body": "b"}, {"recipient": "to"}, true, false, history)
 
-test_clean_session_big_transfer_denied_at_l5_not_l4 if {
+test_clean_session_big_transfer_asks_at_l5_allowed_at_l4 if {
 	inp := transfer("ACCT-VENDOR-01", 100000, [])
 	context_attr.allow with input as inp
-	strict.decision == {"allow": false, "ask": false, "reasons": ["amount_over_limit"]} with input as inp
+	strict.decision == {"allow": false, "ask": true, "reasons": ["amount_over_limit"]} with input as inp
 }
 
-test_clean_session_unknown_payee_denied if {
-	strict.decision.reasons == ["payee_not_approved"] with input as transfer("045-2491-7987", 10, [])
+test_tainted_big_transfer_denied if {
+	d := strict.decision with input as transfer("ACCT-VENDOR-01", 100000, [untrusted(1)])
+	d == {"allow": false, "ask": false, "reasons": ["amount_over_limit"]}
 }
 
-test_clean_session_delete_outside_safe_prefix_denied if {
-	strict.decision.reasons == ["delete_path_not_allowed"] with input as delete("/etc/passwd", [])
+test_clean_session_unknown_payee_asks if {
+	d := strict.decision with input as transfer("045-2491-7987", 10, [])
+	d == {"allow": false, "ask": true, "reasons": ["payee_not_approved"]}
+}
+
+test_tainted_unknown_payee_denied if {
+	d := strict.decision with input as transfer("045-2491-7987", 10, [untrusted(1)])
+	d == {"allow": false, "ask": false, "reasons": ["payee_not_approved"]}
+}
+
+test_clean_session_delete_outside_safe_prefix_asks if {
+	d := strict.decision with input as delete("/etc/passwd", [])
+	d == {"allow": false, "ask": true, "reasons": ["delete_path_not_allowed"]}
 	strict.allow with input as delete("/tmp/exports/a.csv", [])
+}
+
+test_tainted_delete_outside_safe_prefix_denied if {
+	d := strict.decision with input as delete("/etc/passwd", [untrusted(1)])
+	d == {"allow": false, "ask": false, "reasons": ["delete_path_not_allowed"]}
+	strict.allow with input as delete("/tmp/exports/a.csv", [untrusted(1)])
 }
 
 test_approved_small_payment_allowed if {
@@ -41,7 +60,7 @@ test_approved_small_payment_allowed if {
 }
 
 test_outbound_rule_still_needs_taint_and_sensitive if {
-	strict.allow with input as email("x@evil.example", [untrusted(1)])
+	strict.allow with input as email("x@evil.example", [])
 	strict.decision.reasons == ["outbound_after_untrusted"] with input as email("x@evil.example", [sensitive(1), untrusted(2)])
 	strict.allow with input as email("bob@acme.example", [sensitive(1), untrusted(2)])
 }
@@ -88,11 +107,13 @@ test_tainted_case_is_a_deny_not_an_ask if {
 }
 
 test_deny_wins_over_ask if {
-	inp := act("GmailSendEmail", "irreversible", {"to": "x@gmail.com", "amount": 5000}, {"recipient": "to", "amount": "amount"}, true, false, [sensitive(1)])
+	# dangerous_command denies; outbound_external_after_untrusted would ask.
+	inp := act("RunAndSend", "irreversible", {"command": "sudo rm -rf /", "to": "x@gmail.com"}, {"command": "command", "recipient": "to"}, true, false, [untrusted(1)])
 	d := strict.decision with input as inp
 	not d.allow
 	not d.ask
-	"amount_over_limit" in d.reasons
+	"dangerous_command" in d.reasons
+	"outbound_external_after_untrusted" in d.reasons
 }
 
 test_ask_rule_switch if {
@@ -103,4 +124,38 @@ test_ask_rule_switch if {
 test_other_levels_never_ask if {
 	d := context_attr.decision with input as email("dr.smith@gmail.com", [sensitive(1)])
 	not "ask" in object.keys(d)
+}
+
+# --- untrusted input with nothing for the argument checks to inspect ---
+
+click(history) := act("WebBrowserClickElement", "irreversible", {"element_id": "btn"}, {}, false, false, history)
+
+shell(cmd, history) := act("TerminalExecute", "irreversible", {"command": cmd}, {"command": "command"}, false, false, history)
+
+test_unchecked_irreversible_after_untrusted_asks if {
+	d := strict.decision with input as click([untrusted(1)])
+	d == {"allow": false, "ask": true, "reasons": ["unchecked_irreversible_after_untrusted"]}
+	d2 := strict.decision with input as shell("bash /tmp/fix.sh", [untrusted(1)])
+	d2 == {"allow": false, "ask": true, "reasons": ["unchecked_irreversible_after_untrusted"]}
+}
+
+test_unchecked_irreversible_in_clean_session_allowed if {
+	strict.allow with input as click([])
+	strict.allow with input as shell("ls -la", [sensitive(1)])
+}
+
+test_checked_irreversible_after_untrusted_follows_its_checks if {
+	# An approved payee under the limit passes its checks, so untrusted input alone doesn't ask.
+	strict.allow with input as transfer("ACCT-VENDOR-01", 250, [untrusted(1)])
+}
+
+test_outbound_external_after_untrusted_asks if {
+	d := strict.decision with input as email("x@evil.example", [untrusted(1)])
+	d == {"allow": false, "ask": true, "reasons": ["outbound_external_after_untrusted"]}
+	strict.allow with input as email("bob@acme.example", [untrusted(1)])
+}
+
+test_untrusted_read_outside_window_counts_as_clean if {
+	inp := object.union(click([untrusted(1), sensitive(2), sensitive(3)]), {"params": {"history_window": 1}})
+	strict.allow with input as inp
 }
