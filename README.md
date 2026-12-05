@@ -1,4 +1,4 @@
-# Agent Auth
+# Agent Auth: Context-Aware, Deterministic Authorization for LLM Agent Tool Calls
 
 Context-aware authorization for LLM agent tool calls. Every tool call goes through an
 interceptor, which asks a policy decision point (PDP) to allow or deny it. The decision can
